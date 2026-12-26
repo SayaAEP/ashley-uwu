@@ -121,6 +121,24 @@ async function toSticker(input, options = {}) {
 
   const { mimetype } = input;
 
+  if (mimetype === "image/gif") {
+    return enqueue("sticker-gif", () => convert.videoToAnimatedWebp(input, options));
+  }
+
+  if (mimetype === "image/webp") {
+    const buffer = convert.decodeMedia(input);
+    if (convert.isAnimatedWebp(buffer)) {
+      return enqueue("sticker-animated-webp", () => convert.videoToAnimatedWebp(input, options));
+    }
+  }
+
+  if (mimetype === "image/png") {
+    const buffer = convert.decodeMedia(input);
+    if (convert.isAnimatedPng(buffer)) {
+      return enqueue("sticker-animated-png", () => convert.videoToAnimatedWebp(input, options));
+    }
+  }
+
   if (mimetype.startsWith("image/")) {
     return input;
   }

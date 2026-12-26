@@ -71,6 +71,20 @@ function isAnimatedWebp(buffer) {
   return false;
 }
 
+function isAnimatedPng(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24) return false;
+  if (buffer.readUInt32BE(0) !== 0x89504e47 || buffer.readUInt32BE(4) !== 0x0d0a1a0a) return false;
+
+  let offset = 8;
+  while (offset + 12 <= buffer.length) {
+    const size = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    if (type === "acTL") return true;
+    offset += 12 + size;
+  }
+  return false;
+}
+
 /**
  * Pick a file extension FFmpeg understands for a video mimetype.
  *
@@ -79,6 +93,7 @@ function isAnimatedWebp(buffer) {
  */
 function videoExtension(mimetype) {
   const known = {
+    "image/gif": "gif",
     "video/mp4": "mp4",
     "video/webm": "webm",
     "video/quicktime": "mov",
@@ -125,12 +140,10 @@ function buildVideoToWebpArgs(inputPath, outputPath, options = {}) {
     `format=rgba,pad=300:300:'(300-iw)/2':'(300-ih)/2':'#00000000',` +
     `setsar=1,fps=${fps}`;
 
-  return [
-    "-hide_banner",
-    "-loglevel",
-    "error",
-    "-i",
-    inputPath,
+  const inputArgs = ["-hide_banner", "-loglevel", "error"];
+  if (path.extname(inputPath).toLowerCase() === ".gif") inputArgs.push("-ignore_loop", "0");
+  inputArgs.push("-i", inputPath);
+  return inputArgs.concat([
     "-vcodec",
     "libwebp",
     "-vf",
@@ -148,7 +161,7 @@ function buildVideoToWebpArgs(inputPath, outputPath, options = {}) {
     "512:512",
     outputPath,
     "-y",
-  ];
+  ]);
 }
 
 /**
@@ -441,6 +454,7 @@ async function webpToWebm(buffer, options = {}) {
 module.exports = {
   decodeMedia,
   isAnimatedWebp,
+  isAnimatedPng,
   videoExtension,
   buildVideoToWebpArgs,
   videoToAnimatedWebp,

@@ -31,8 +31,9 @@ const media = require("../utils/media");
 
 Prepares media so it can be sent with `sendMediaAsSticker: true`.
 
-- `image/*` → passed through as-is. WhatsApp Web performs the conversion, so
-  the result stays the same as before.
+- `image/gif` → converted locally to animated WebP (FFmpeg), so GIF URLs remain animated stickers.
+- animated `image/webp` → converted locally to animated WebP; static WebP is passed through.
+- other `image/*` → passed through as-is; WhatsApp Web performs the conversion.
 - `video/*` → converted locally to animated WebP (FFmpeg), through the queue.
 - other types → `MEDIA_UNSUPPORTED`.
 
@@ -80,7 +81,32 @@ await media.stickerToVisual(stickerMedia, { animation: "mp4" });  // H.264, play
 - **MP4** (H.264 + yuv420p) cannot carry alpha, so transparent pixels become a
   solid colour. It is the only format WhatsApp plays inline in the chat.
 
-### `media.run(task, meta?)`
+### GIF provider URLs
+
+The sticker plugin accepts `.sticker <URL>` / `.s <URL>` for HTTPS URLs hosted by
+Tenor, Klipy, or Giphy. It does not perform text search and does not require an
+API key for a URL that already exposes downloadable media.
+
+Provider page handling is intentionally conservative:
+
+- Animated Open Graph video sources are preferred over preview images.
+- A page that exposes only `og:image` is rejected rather than silently becoming a
+  static sticker.
+- Direct provider CDN URLs may be downloaded as either static or animated media.
+- Discord CDN URLs (`media.discordapp.net`) are supported as direct media URLs. Discord may label an animated PNG as `image/png`; the media toolkit detects the APNG `acTL` chunk and converts it to an animated WebP sticker.
+- Giphy page IDs can use the provider's predictable direct MP4 media URL.
+- Tenor and Klipy page URLs depend on the provider exposing an animated metadata
+  URL. Klipy may return HTTP 403 to non-browser clients; the bot reports this and
+  does not bypass the provider's protection. A direct Klipy CDN URL or an official
+  API integration is required in that case.
+
+After downloading, images are passed to WhatsApp as-is, while videos are sent
+through the existing FFmpeg video-to-animated-WebP conversion. Therefore, the
+response MIME type matters: a static `image/jpeg` or `image/png` is static, while
+`image/gif`, `video/mp4`, or another supported video type remains animated through
+conversion.
+
+## `media.run(task, meta?)`
 
 Runs other heavy work on the same media queue. Use it when a new plugin needs
 sharp/FFmpeg (for example, a meme generator) without creating its own queue.
